@@ -2,6 +2,7 @@
 # Mã nguồn ở kho riêng tư, mượn bằng khoá chỉ đọc cấp cho từng lượt, lấy xong là thu hồi.
 # Nhật ký ở đây công khai: đầu ra của trình dịch ghi vào tệp trên máy, chỉ in dòng lỗi và dòng tổng kết.
 name: Desktop
+run-name: ${{ inputs.viec }} ${{ inputs.khoa }}
 on:
   workflow_dispatch:
     inputs:
@@ -13,6 +14,9 @@ on:
         type: choice
         options: [thu, mo, dong-goi, ios, ios18, android]
         default: thu
+      khoa:
+        description: Tên bí mật giữ khoá đọc của riêng lượt này
+        required: true
 permissions: {}
 concurrency: desktop-${{ inputs.viec }}
 jobs:
@@ -33,7 +37,7 @@ jobs:
         with:
           repository: hoangnvnam/trueadsai
           ref: ${{ inputs.sha }}
-          ssh-key: ${{ secrets.SRC_KEY }}
+          ssh-key: ${{ secrets[inputs.khoa] }}
           persist-credentials: false
           sparse-checkout: |
             apps/desktop
@@ -64,7 +68,7 @@ jobs:
         with:
           repository: hoangnvnam/trueadsai
           ref: ${{ inputs.sha }}
-          ssh-key: ${{ secrets.SRC_KEY }}
+          ssh-key: ${{ secrets[inputs.khoa] }}
           persist-credentials: false
           path: nguon
           sparse-checkout: |
@@ -116,7 +120,7 @@ jobs:
         with:
           repository: hoangnvnam/trueadsai
           ref: ${{ inputs.sha }}
-          ssh-key: ${{ secrets.SRC_KEY }}
+          ssh-key: ${{ secrets[inputs.khoa] }}
           persist-credentials: false
           sparse-checkout: apps/desktop
       - name: Công cụ
@@ -192,7 +196,7 @@ jobs:
         with:
           repository: hoangnvnam/trueadsai
           ref: ${{ inputs.sha }}
-          ssh-key: ${{ secrets.SRC_KEY }}
+          ssh-key: ${{ secrets[inputs.khoa] }}
           persist-credentials: false
           sparse-checkout: |
             apps/ios
@@ -258,7 +262,7 @@ jobs:
         with:
           repository: hoangnvnam/trueadsai
           ref: ${{ inputs.sha }}
-          ssh-key: ${{ secrets.SRC_KEY }}
+          ssh-key: ${{ secrets[inputs.khoa] }}
           persist-credentials: false
           sparse-checkout: |
             apps/android
