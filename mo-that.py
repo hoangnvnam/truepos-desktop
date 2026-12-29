@@ -20,7 +20,7 @@ hong = []
 
 
 # Trên Mac bấm bằng ⌘ như chữ ghi trên nút
-LENH = {**{f"f{n}": str(n) for n in range(2, 10)}, "f12": "enter"} if MAC else {}
+LENH = {**{f"f{n}": str(n) for n in range(2, 10)}, "f12": "enter", "thoat": "q"} if MAC else {}
 
 
 def bam(p):
@@ -162,10 +162,12 @@ def quay(ten, cong, co, nen):
     chup("08-tim-hang")
     if os.path.exists(os.path.join(goc, "loi.txt")):
         hong.append(f"{ten}: app ghi lỗi " + open(os.path.join(goc, "loi.txt"), encoding="utf-8").read()[:300])
-    if not MAC:  # đóng như người dùng
-        phim("escape", "escape")
+    phim("escape", "escape")
+    if MAC:  # đóng như người dùng
+        phim("thoat")
+    else:
         pg.hotkey("alt", "f4")
-        doi(f"{ten}: bấm đóng cửa sổ mà app không tắt", lambda: app.poll() is not None, 8)
+    doi(f"{ten}: bấm đóng cửa sổ mà app không tắt", lambda: app.poll() is not None, 8)
     print(ten, "xong, số đơn", truoc, "->", so_don(), flush=True)
     for p in (app, shop):
         p.terminate()
