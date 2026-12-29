@@ -9,9 +9,9 @@ on:
         description: Commit cần chạy
         required: true
       viec:
-        description: thu = chạy bài thử, dong-goi = ra bản cài
+        description: thu = bài thử desktop, dong-goi = bản cài desktop, ios = dịch và chụp màn iPhone, iPad
         type: choice
-        options: [thu, dong-goi]
+        options: [thu, dong-goi, ios]
         default: thu
 permissions: {}
 concurrency: desktop-${{ inputs.viec }}
@@ -96,4 +96,61 @@ jobs:
           name: truepos-${{ matrix.he }}
           path: apps/desktop/ra/*
           if-no-files-found: error
+          retention-days: 1
+  ios:
+    if: inputs.viec == 'ios'
+    strategy:
+      fail-fast: false
+      matrix:
+        may: [phat-hanh, iphone-nho, ipad]
+    runs-on: macos-26
+    timeout-minutes: 75
+    env:
+      MAY: ${{ matrix.may }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: hoangnvnam/trueadsai
+          ref: ${{ inputs.sha }}
+          ssh-key: ${{ secrets.SRC_KEY }}
+          persist-credentials: false
+          sparse-checkout: |
+            apps/ios
+            specs/2026-12-29-pos-app-native/fixtures
+      - name: Sinh project
+        working-directory: apps/ios
+        run: |
+          xcodebuild -version
+          { command -v xcodegen || brew install xcodegen; } >/dev/null 2>&1
+          xcodegen generate >/dev/null
+      - name: Bài thử PosKit và dịch bản phát hành
+        if: matrix.may == 'phat-hanh'
+        working-directory: apps/ios
+        run: |
+          KQ=0
+          swift test --package-path PosKit >"$RUNNER_TEMP/poskit.log" 2>&1 || KQ=1
+          grep -E 'Test run with|recorded an issue|error:' "$RUNNER_TEMP/poskit.log" | cut -c1-240 | head -40 || true
+          xcodebuild build -project TruePOS.xcodeproj -scheme TruePOS -configuration Release -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO >"$RUNNER_TEMP/goi.log" 2>&1 || KQ=1
+          grep -E '(error|warning): |BUILD (SUCCEEDED|FAILED)' "$RUNNER_TEMP/goi.log" | sed "s#$GITHUB_WORKSPACE/##" | sort -u | cut -c1-240 | head -40 || true
+          exit $KQ
+      - name: Mở từng màn và chụp
+        if: matrix.may != 'phat-hanh'
+        working-directory: apps/ios
+        run: |
+          case "$MAY" in iphone-nho) LOAI='iPhone SE (3rd generation)' ;; ipad) LOAI='iPad (A16)' ;; esac
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
+          ID=$(xcrun simctl create thu "$LOAI")
+          KQ=0
+          xcodebuild test -project TruePOS.xcodeproj -scheme TruePOS -destination "id=$ID" -resultBundlePath "$RUNNER_TEMP/kq.xcresult" CODE_SIGNING_ALLOWED=NO >"$RUNNER_TEMP/man.log" 2>&1 || KQ=$?
+          grep -E 'error: |^Test [Cc]ase .*(passed|failed)|TEST (SUCCEEDED|FAILED)|TEST BUILD FAILED' "$RUNNER_TEMP/man.log" | sed "s#$GITHUB_WORKSPACE/##" | sort -u | cut -c1-260 | head -80 || true
+          mkdir -p ra && xcrun xcresulttool export attachments --path "$RUNNER_TEMP/kq.xcresult" --output-path ra >/dev/null 2>&1 || true
+          sips -Z 1000 ra/*.png >/dev/null 2>&1 || true
+          ls ra | wc -l
+          exit $KQ
+      - uses: actions/upload-artifact@v7
+        if: always() && matrix.may != 'phat-hanh'
+        with:
+          name: man-${{ matrix.may }}
+          path: apps/ios/ra/*
+          if-no-files-found: ignore
           retention-days: 1
