@@ -38,6 +38,7 @@ jobs:
           sparse-checkout: |
             apps/desktop
             specs/2026-12-29-pos-app-native/fixtures
+            wp-content/plugins/dashboardd/modules/cashier/controllers
       - name: Rust
         run: rustup toolchain install stable --profile minimal >/dev/null 2>&1 && rustup default stable >/dev/null 2>&1 && rustc -vV | grep -E 'host|release'
       - name: Bài thử
