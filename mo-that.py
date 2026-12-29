@@ -55,12 +55,12 @@ def do_nhip():
     print("nhịp màn hình trong 3 giây:", len(lan), "tối đa mỗi giây", man.maximumFramesPerSecond(), flush=True)
 
 
-def ket_o_dau(pid):
-    """App đang đứng ở đâu: chỉ in vài tên hàm của macOS và số lần gặp."""
-    ra = subprocess.run(["sample", str(pid), "2"], capture_output=True, text=True).stdout
-    for ten_ham in ("Call graph", "metal_frame", "nextDrawable", "CAMetalDisplayLink", "waitUntil", "mach_msg", "semaphore_wait"):
-        dong = [d.strip()[:110] for d in ra.splitlines() if ten_ham in d]
-        print("  ", ten_ham, len(dong), dong[:1], flush=True)
+def ket_o_dau(pid, tep):
+    """App chậm ở đâu: ghi ngăn xếp của app, máy đang bận gì và lỗi card màn hình vào tệp đi kèm ảnh."""
+    chay = lambda *lenh: subprocess.run(lenh, capture_output=True, text=True).stdout
+    with open(tep, "w") as ra:
+        ra.write(chay("sample", str(pid), "3") + "\n=== top\n" + chay("top", "-l", "2", "-n", "12", "-o", "cpu", "-stats", "pid,command,cpu,mem"))
+        ra.write("\n=== log\n" + "\n".join(chay("log", "show", "--last", "1m", "--style", "compact", "--predicate", f"processID == {pid}").splitlines()[-150:]))
 
 
 def doi(viec, duoc, giay):
@@ -93,7 +93,7 @@ def quay(ten, cong, co, nen):
     env = {**os.environ, "TRUEPOS_TEST_PORT": str(cong), "TRUEPOS_DATA": goc, "TRUEPOS_SIZE": f"{min(rong, 1366)}x{min(cao - 90, 728)}"}
     app = subprocess.Popen([APP], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
-    man_truoc = [None]
+    man_truoc, do_roi = [None], []
 
     def chup(so):
         tep, luc = os.path.join(ANH, f"{ten}-{so}.png"), time.time()
@@ -109,7 +109,9 @@ def quay(ten, cong, co, nen):
             if time.time() - luc > 8:
                 hong.append(f"{ten}-{so}: 8 giây màn vẫn không vẽ lại")
                 print(hong[-1], flush=True)
-                ket_o_dau(app.pid)
+                if not do_roi:
+                    do_roi.append(1)
+                    ket_o_dau(app.pid, os.path.join(ANH, f"{ten}-{so}-do.txt"))
                 break
             time.sleep(0.4)
         if not MAC:
