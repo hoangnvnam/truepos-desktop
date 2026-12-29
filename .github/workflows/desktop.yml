@@ -184,7 +184,7 @@ jobs:
         working-directory: apps/android
         run: |
           bash ci/dong-goi.sh >"$RUNNER_TEMP/goi.log" 2>&1 && KQ=0 || KQ=$?
-          grep -E '^(e: |DỪNG|XONG|Không có|FAILURE|BUILD|[0-9a-f]{64} )|tests completed| FAILED$' "$RUNNER_TEMP/goi.log" | sed "s#$GITHUB_WORKSPACE/##g" | cut -c1-260 | head -60 || true
+          grep -E '^(e: |DỪNG|XONG|Không có|FAILURE|BUILD|Execution failed|Could not|> |[0-9a-f]{64} )|tests completed| FAILED$' "$RUNNER_TEMP/goi.log" | sed "s#$GITHUB_WORKSPACE/##g" | cut -c1-260 | head -60 || true
           exit $KQ
       - name: Mở máy ảo
         if: matrix.may != 'goi'
