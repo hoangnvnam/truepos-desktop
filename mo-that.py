@@ -18,6 +18,18 @@ os.makedirs(ANH, exist_ok=True)
 hong = []
 
 
+def bam(p):
+    if not MAC:
+        return pg.press(p)
+    # pyautogui trên Mac bấm phím F xong để kẹt phím fn: số gõ sau đó bị bỏ qua, chữ h thành fn+H (hiện màn hình nền). Nó còn nghỉ 10 ms mỗi nhịp, chậm hơn máy quét
+    import Quartz
+    for xuong in (True, False):
+        su_kien = Quartz.CGEventCreateKeyboardEvent(None, pg.platformModule.keyboardMapping[p], xuong)
+        Quartz.CGEventSetFlags(su_kien, 0)
+        Quartz.CGEventPost(Quartz.kCGHIDEventTap, su_kien)
+        time.sleep(0.003)
+
+
 def doi(viec, duoc, giay):
     cho = time.time() + giay
     while not duoc():
@@ -56,23 +68,15 @@ def quay(ten, cong, co, nen):
 
     def phim(*cac, nghi=0.8):
         for p in cac:
-            pg.press(p)
+            bam(p)
             time.sleep(nghi)
 
     def go(chu):
-        pg.write(chu, interval=0.12)  # chậm hơn máy quét
+        phim(*chu, nghi=0.12)  # chậm hơn máy quét
         time.sleep(0.8)
 
     def quet(ma):
-        if MAC:  # pyautogui nghỉ 10 ms sau mỗi lần nhấn và nhả nên thành gõ tay; máy quét thật nhanh hơn
-            import Quartz
-            for phim_so in [*ma, "return"]:
-                for xuong in (True, False):
-                    Quartz.CGEventPost(Quartz.kCGHIDEventTap, Quartz.CGEventCreateKeyboardEvent(None, pg.platformModule.keyboardMapping[phim_so], xuong))
-                    time.sleep(0.003)
-        else:
-            pg.write(ma, interval=0.004)
-            pg.press("enter")
+        phim(*ma, "enter", nghi=0.004)
         time.sleep(1.2)
 
     time.sleep(12)
@@ -101,12 +105,7 @@ def quay(ten, cong, co, nen):
     chup("07-ban-xong")
     if so_don() != truoc + 1:
         hong.append(f"{ten}: bấm hai lần ra {so_don() - truoc} đơn")
-    phim("f2")
-    if MAC:  # F3 trên Mac là phím của hệ điều hành
-        pg.click(473, 93)
-        time.sleep(0.5)
-    else:
-        phim("f3")
+    phim("f2", "f3")
     go("ghe")
     time.sleep(1.5)
     chup("08-tim-hang")
