@@ -9,9 +9,9 @@ on:
         description: Commit cần chạy
         required: true
       viec:
-        description: thu = bài thử desktop, dong-goi = bản cài desktop, ios = dịch và chụp màn iPhone, iPad
+        description: thu = bài thử desktop, dong-goi = bản cài desktop, ios = dịch và chụp màn iPhone, iPad, android = bản cài và máy ảo Android
         type: choice
-        options: [thu, dong-goi, ios]
+        options: [thu, dong-goi, ios, android]
         default: thu
 permissions: {}
 concurrency: desktop-${{ inputs.viec }}
@@ -152,5 +152,63 @@ jobs:
         with:
           name: man-${{ matrix.may }}
           path: apps/ios/ra/*
+          if-no-files-found: ignore
+          retention-days: 1
+  android:
+    if: inputs.viec == 'android'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {may: goi}
+          - {may: may-ao-35, anh: 'system-images;android-35;google_apis;x86_64'}
+          - {may: may-ao-26, anh: 'system-images;android-26;google_apis;x86_64'}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      ANH: ${{ matrix.anh }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: hoangnvnam/trueadsai
+          ref: ${{ inputs.sha }}
+          ssh-key: ${{ secrets.SRC_KEY }}
+          persist-credentials: false
+          sparse-checkout: |
+            apps/android
+            specs/2026-12-29-pos-app-native/fixtures
+            specs/2026-12-29-pos-app-native/ban-ve/hang
+      - run: echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+      - name: Bài thử và bản cài
+        if: matrix.may == 'goi'
+        working-directory: apps/android
+        run: |
+          bash ci/dong-goi.sh >"$RUNNER_TEMP/goi.log" 2>&1 && KQ=0 || KQ=$?
+          grep -E '^(e: |DỪNG|XONG|Không có|FAILURE|BUILD|[0-9a-f]{64} )|tests completed| FAILED$' "$RUNNER_TEMP/goi.log" | sed "s#$GITHUB_WORKSPACE/##g" | cut -c1-260 | head -60 || true
+          exit $KQ
+      - name: Mở máy ảo
+        if: matrix.may != 'goi'
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules >/dev/null
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          PATH=$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          sdkmanager --install emulator platform-tools "$ANH" >"$RUNNER_TEMP/sdk.log" 2>&1 || { tail -5 "$RUNNER_TEMP/sdk.log"; exit 1; }
+          echo no | avdmanager create avd -n thu -k "$ANH" -d pixel_5 >/dev/null 2>&1
+          nohup emulator -avd thu -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 >"$RUNNER_TEMP/may-ao.log" 2>&1 &
+          sleep 20; adb devices
+      - name: Bán hàng thử trên máy ảo
+        if: matrix.may != 'goi'
+        working-directory: apps/android
+        run: |
+          bash ci/thu-may-ao.sh >"$RUNNER_TEMP/ma.log" 2>&1 && KQ=0 || KQ=$?
+          grep -E '^(e: |ĐẠT|HỎNG|DỪNG|Máy ảo|FAILURE|BUILD|adb: )' "$RUNNER_TEMP/ma.log" | sed "s#$GITHUB_WORKSPACE/##g" | cut -c1-260 | head -60 || true
+          [ $KQ = 0 ] || tail -5 "$RUNNER_TEMP/ma.log" | cut -c1-260
+          exit $KQ
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: android-${{ matrix.may }}
+          path: apps/android/ci/ra/
           if-no-files-found: ignore
           retention-days: 1
