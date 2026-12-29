@@ -8,6 +8,7 @@ Không có dữ liệu thật: cửa hàng giả nghe ở 127.0.0.1, bản dịc
 import json, os, socket, subprocess, sys, tempfile, time, urllib.request
 
 import pyautogui as pg
+from PIL import Image
 
 MAC = sys.platform == "darwin"
 NGUON, ANH = map(os.path.abspath, sys.argv[1:3])
@@ -18,16 +19,48 @@ os.makedirs(ANH, exist_ok=True)
 hong = []
 
 
+# Trên Mac bấm bằng ⌘ như chữ ghi trên nút
+LENH = {**{f"f{n}": str(n) for n in range(2, 10)}, "f12": "enter"} if MAC else {}
+
+
 def bam(p):
     if not MAC:
         return pg.press(p)
     # pyautogui trên Mac bấm phím F xong để kẹt phím fn: số gõ sau đó bị bỏ qua, chữ h thành fn+H (hiện màn hình nền). Nó còn nghỉ 10 ms mỗi nhịp, chậm hơn máy quét
     import Quartz
     for xuong in (True, False):
-        su_kien = Quartz.CGEventCreateKeyboardEvent(None, pg.platformModule.keyboardMapping[p], xuong)
-        Quartz.CGEventSetFlags(su_kien, 0)
+        su_kien = Quartz.CGEventCreateKeyboardEvent(None, pg.platformModule.keyboardMapping[LENH.get(p, p)], xuong)
+        Quartz.CGEventSetFlags(su_kien, Quartz.kCGEventFlagMaskCommand if p in LENH else 0)
         Quartz.CGEventPost(Quartz.kCGHIDEventTap, su_kien)
         time.sleep(0.003)
+
+
+def do_nhip():
+    """Máy ảo có phát nhịp vẽ màn hình không? App vẽ theo nhịp này; máy không có nhịp thì cửa sổ đứng hình dù app vẫn chạy."""
+    import AppKit
+    from Foundation import NSDate, NSObject, NSRunLoop
+
+    lan = []
+
+    class Dem(NSObject):
+        def nhip_(self, _):
+            lan.append(1)
+
+    AppKit.NSApplication.sharedApplication()
+    man = AppKit.NSScreen.mainScreen()
+    day = man.displayLinkWithTarget_selector_(Dem.alloc().init(), "nhip:")
+    day.addToRunLoop_forMode_(NSRunLoop.mainRunLoop(), "kCFRunLoopDefaultMode")
+    NSRunLoop.mainRunLoop().runUntilDate_(NSDate.dateWithTimeIntervalSinceNow_(3))
+    day.invalidate()
+    print("nhịp màn hình trong 3 giây:", len(lan), "tối đa mỗi giây", man.maximumFramesPerSecond(), flush=True)
+
+
+def ket_o_dau(pid):
+    """App đang đứng ở đâu: chỉ in vài tên hàm của macOS và số lần gặp."""
+    ra = subprocess.run(["sample", str(pid), "2"], capture_output=True, text=True).stdout
+    for ten_ham in ("Call graph", "metal_frame", "nextDrawable", "CAMetalDisplayLink", "waitUntil", "mach_msg", "semaphore_wait"):
+        dong = [d.strip()[:110] for d in ra.splitlines() if ten_ham in d]
+        print("  ", ten_ham, len(dong), dong[:1], flush=True)
 
 
 def doi(viec, duoc, giay):
@@ -60,9 +93,27 @@ def quay(ten, cong, co, nen):
     env = {**os.environ, "TRUEPOS_TEST_PORT": str(cong), "TRUEPOS_DATA": goc, "TRUEPOS_SIZE": f"{min(rong, 1366)}x{min(cao - 90, 728)}"}
     app = subprocess.Popen([APP], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
+    man_truoc = [None]
+
     def chup(so):
-        tep = os.path.join(ANH, f"{ten}-{so}.png")
-        subprocess.run(["screencapture", "-x", tep]) if MAC else pg.screenshot(tep)
+        tep, luc = os.path.join(ANH, f"{ten}-{so}.png"), time.time()
+        while MAC:
+            subprocess.run(["screencapture", "-x", tep])
+            with Image.open(tep) as anh:  # bỏ thanh đồng hồ phía trên và Dock phía dưới
+                man = anh.convert("RGB").crop((0, 60, int(anh.width * 0.5), int(anh.height * 0.6))).tobytes()
+            if man != man_truoc[0]:
+                man_truoc[0] = man
+                if time.time() - luc > 1.5:
+                    print(f"{ten}-{so}: màn đổi trễ {time.time() - luc:.1f} giây", flush=True)
+                break
+            if time.time() - luc > 8:
+                hong.append(f"{ten}-{so}: 8 giây màn vẫn không vẽ lại")
+                print(hong[-1], flush=True)
+                ket_o_dau(app.pid)
+                break
+            time.sleep(0.4)
+        if not MAC:
+            pg.screenshot(tep)
         if app.poll() is not None:
             hong.append(f"{ten}: app tắt ở {so}")
 
@@ -121,6 +172,11 @@ def quay(ten, cong, co, nen):
 
 
 print("màn hình", pg.size(), flush=True)
+if MAC:
+    try:
+        do_nhip()
+    except Exception as loi:  # chỉ để đo, hỏng thì vẫn bán thử
+        print("không đo được nhịp:", loi, flush=True)
 quay("thuong", 8790, "system", "light")
 quay("rat-to-toi", 8791, "huge", "dark")
 print("\n".join(hong) or "ĐẠT")
