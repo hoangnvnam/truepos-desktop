@@ -55,6 +55,15 @@ def do_nhip():
     print("nhịp màn hình trong 3 giây:", len(lan), "tối đa mỗi giây", man.maximumFramesPerSecond(), flush=True)
 
 
+def cho_may_ranh():
+    """Máy ảo Mac vừa bật còn lập chỉ mục, tải gấp mấy lần số nhân: phím giả cũng gõ chậm, app tưởng là người gõ tay. Đợi rảnh rồi mới thử."""
+    luc = time.time()
+    tai = os.getloadavg()[0]
+    while os.getloadavg()[0] > 1.5 * os.cpu_count() and time.time() - luc < 600:
+        time.sleep(5)
+    print(f"số nhân {os.cpu_count()}, tải lúc đầu {tai:.0f}, đợi {time.time() - luc:.0f} giây, còn {os.getloadavg()[0]:.0f}", flush=True)
+
+
 def ket_o_dau(pid, tep):
     """App chậm ở đâu: ghi ngăn xếp của app, máy đang bận gì và lỗi card màn hình vào tệp đi kèm ảnh."""
     chay = lambda *lenh: subprocess.run(lenh, capture_output=True, text=True).stdout
@@ -129,7 +138,10 @@ def quay(ten, cong, co, nen):
         time.sleep(0.8)
 
     def quet(ma):
+        luc = time.perf_counter()
         phim(*ma, "enter", nghi=0.004)
+        nhip = (time.perf_counter() - luc) / (len(ma) + 1) * 1000
+        print(f"{ten}: quét {ma}, mỗi phím {nhip:.0f} ms (app nhận là máy quét khi dưới 35), tải {os.getloadavg()[0] if MAC else 0:.0f}", flush=True)
         time.sleep(1.2)
 
     time.sleep(12)
@@ -177,6 +189,7 @@ def quay(ten, cong, co, nen):
 
 print("màn hình", pg.size(), flush=True)
 if MAC:
+    cho_may_ranh()
     try:
         do_nhip()
     except Exception as loi:  # chỉ để đo, hỏng thì vẫn bán thử

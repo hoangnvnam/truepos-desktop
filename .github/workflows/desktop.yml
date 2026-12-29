@@ -10,9 +10,9 @@ on:
         description: Commit cần chạy
         required: true
       viec:
-        description: thu = bài thử desktop, mo = mở app desktop thật rồi bán một đơn, dong-goi = bản cài desktop, ios = dịch và chụp màn iPhone, iPad, ios18 = chụp màn iPhone SE chạy iOS 18, android = bản cài và máy ảo Android
+        description: thu = bài thử desktop, mo = mở app desktop thật rồi bán một đơn (mo-arm chỉ Mac chip Apple), dong-goi = bản cài desktop (goi-mac chỉ Mac), ios = dịch và chụp màn iPhone, iPad, ios18 = chụp màn iPhone SE chạy iOS 18, android = bản cài và máy ảo Android
         type: choice
-        options: [thu, mo, dong-goi, ios, ios18, android]
+        options: [thu, mo, mo-arm, dong-goi, goi-mac, ios, ios18, android]
         default: thu
       khoa:
         description: Tên bí mật giữ khoá đọc của riêng lượt này
@@ -52,11 +52,11 @@ jobs:
           grep -E '^test result:|^error(\[|:)|^test .* FAILED$|panicked at' "$RUNNER_TEMP/thu.log" | cut -c1-240 | head -60 || true
           exit $KQ
   mo:
-    if: inputs.viec == 'mo'
+    if: startsWith(inputs.viec, 'mo')
     strategy:
       fail-fast: false
       matrix:
-        may: [windows-2025, macos-15, macos-26, macos-15-intel]
+        may: ${{ fromJSON(inputs.viec == 'mo-arm' && '["macos-15","macos-26"]' || '["windows-2025","macos-15","macos-26","macos-15-intel"]') }}
     runs-on: ${{ matrix.may }}
     timeout-minutes: 75
     defaults:
@@ -82,7 +82,7 @@ jobs:
         working-directory: nguon/apps/desktop
         run: |
           rustup toolchain install stable --profile minimal >/dev/null 2>&1 && rustup default stable >/dev/null 2>&1
-          if [ "$RUNNER_OS" = macOS ]; then xcrun metal --version >/dev/null 2>&1 || xcodebuild -downloadComponent MetalToolchain >/dev/null; fi
+          if [ "$RUNNER_OS" = macOS ]; then sudo mdutil -a -i off >/dev/null 2>&1 || true; xcrun metal --version >/dev/null 2>&1 || xcodebuild -downloadComponent MetalToolchain >/dev/null; fi
           cargo build --locked -p truepos-desktop >"$RUNNER_TEMP/dich.log" 2>&1 || { grep -E '^error' -A4 "$RUNNER_TEMP/dich.log" | cut -c1-240 | head -40; exit 1; }
       - name: Màn hình rộng
         if: runner.os == 'Windows'
@@ -102,13 +102,11 @@ jobs:
           if-no-files-found: ignore
           retention-days: 1
   dong-goi:
-    if: inputs.viec == 'dong-goi'
+    if: inputs.viec == 'dong-goi' || inputs.viec == 'goi-mac'
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - {may: windows-2025, he: windows}
-          - {may: macos-15-intel, he: macos}
+        include: ${{ fromJSON(inputs.viec == 'goi-mac' && '[{"may":"macos-26","he":"macos"}]' || '[{"may":"windows-2025","he":"windows"},{"may":"macos-26","he":"macos"}]') }}
     runs-on: ${{ matrix.may }}
     timeout-minutes: 120
     defaults:
