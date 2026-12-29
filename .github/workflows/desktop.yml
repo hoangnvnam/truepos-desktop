@@ -9,9 +9,9 @@ on:
         description: Commit cần chạy
         required: true
       viec:
-        description: thu = bài thử desktop, dong-goi = bản cài desktop, ios = dịch và chụp màn iPhone, iPad, ios18 = chụp màn iPhone SE chạy iOS 18, android = bản cài và máy ảo Android
+        description: thu = bài thử desktop, mo = mở app desktop thật rồi bán một đơn, dong-goi = bản cài desktop, ios = dịch và chụp màn iPhone, iPad, ios18 = chụp màn iPhone SE chạy iOS 18, android = bản cài và máy ảo Android
         type: choice
-        options: [thu, dong-goi, ios, ios18, android]
+        options: [thu, mo, dong-goi, ios, ios18, android]
         default: thu
 permissions: {}
 concurrency: desktop-${{ inputs.viec }}
@@ -47,6 +47,56 @@ jobs:
           cargo test --locked -p pos-core --no-fail-fast >"$RUNNER_TEMP/thu.log" 2>&1 && KQ=0 || KQ=$?
           grep -E '^test result:|^error(\[|:)|^test .* FAILED$|panicked at' "$RUNNER_TEMP/thu.log" | cut -c1-240 | head -60 || true
           exit $KQ
+  mo:
+    if: inputs.viec == 'mo'
+    strategy:
+      fail-fast: false
+      matrix:
+        may: [windows-2025, macos-15, macos-15-intel]
+    runs-on: ${{ matrix.may }}
+    timeout-minutes: 75
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: git config --global core.autocrlf false && git config --global core.longpaths true
+      - uses: actions/checkout@v7
+        with:
+          repository: hoangnvnam/trueadsai
+          ref: ${{ inputs.sha }}
+          ssh-key: ${{ secrets.SRC_KEY }}
+          persist-credentials: false
+          path: nguon
+          sparse-checkout: |
+            apps/desktop
+            specs/2026-12-29-pos-app-native
+      - uses: actions/checkout@v7
+        with:
+          path: kich-ban
+          persist-credentials: false
+      - name: Dịch bản thử
+        working-directory: nguon/apps/desktop
+        run: |
+          rustup toolchain install stable --profile minimal >/dev/null 2>&1 && rustup default stable >/dev/null 2>&1
+          if [ "$RUNNER_OS" = macOS ]; then xcrun metal --version >/dev/null 2>&1 || xcodebuild -downloadComponent MetalToolchain >/dev/null; fi
+          cargo build --locked -p truepos-desktop >"$RUNNER_TEMP/dich.log" 2>&1 || { grep -E '^error' -A4 "$RUNNER_TEMP/dich.log" | cut -c1-240 | head -40; exit 1; }
+      - name: Màn hình rộng
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { "giữ cỡ màn hình mặc định" }
+      - name: Mở app và bán một đơn
+        run: |
+          PY=$(command -v python3 || command -v python)
+          "$PY" -m venv "$RUNNER_TEMP/v" && V="$RUNNER_TEMP/v/bin/python"; [ -x "$V" ] || V="$RUNNER_TEMP/v/Scripts/python.exe"
+          "$V" -m pip install -q pyautogui pillow >/dev/null 2>&1
+          PYTHONUTF8=1 "$V" kich-ban/mo-that.py nguon/apps/desktop ra
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: mo-${{ matrix.may }}
+          path: ra/*
+          if-no-files-found: ignore
+          retention-days: 1
   dong-goi:
     if: inputs.viec == 'dong-goi'
     strategy:
@@ -91,7 +141,37 @@ jobs:
             for a in x86_64 arm64; do case "$A" in *" $a "*) ;; *) echo "thiếu chip $a"; exit 1 ;; esac; done
           done
           ditto -c -k --keepParent "$APP" ra/TruePOS-macOS.zip; ls ra
+      # Bản phát hành phải mở được lên màn đăng nhập trên máy sạch.
+      - name: Cài rồi mở thử (Windows)
+        if: matrix.he == 'windows'
+        shell: pwsh
+        working-directory: apps/desktop
+        run: |
+          try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { "giữ cỡ màn hình mặc định" }
+          Start-Process (Get-ChildItem ra/*.exe).FullName -ArgumentList '/S' -Wait
+          $thu = "$env:LOCALAPPDATA\Programs\TruePOS"
+          $p = Start-Process "$thu\TruePOS.exe" -PassThru
+          Start-Sleep 15
+          Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+          $k = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $a = New-Object System.Drawing.Bitmap $k.Width, $k.Height
+          [System.Drawing.Graphics]::FromImage($a).CopyFromScreen(0, 0, 0, 0, $a.Size)
+          $a.Save("$PWD\ra\mo-ban-cai-windows.png")
+          if ($p.HasExited) { "App tự tắt, mã $($p.ExitCode)"; exit 1 }
+          Stop-Process $p; Start-Sleep 2
+          Start-Process "$thu\Go cai dat.exe" -ArgumentList '/S' -Wait; Start-Sleep 5
+          if (Test-Path "$thu\TruePOS.exe") { "Gỡ cài đặt mà app vẫn còn"; exit 1 }
+          "Cài, mở, gỡ: đạt"
+      - name: Mở thử (macOS)
+        if: matrix.he == 'macos'
+        working-directory: apps/desktop
+        run: |
+          open -n "$(find dist -maxdepth 1 -name '*.app' | head -1)"; sleep 15
+          screencapture -x ra/mo-ban-cai-macos.png
+          pgrep -x TruePOS >/dev/null || { echo "App tự tắt"; exit 1; }
+          pkill -x TruePOS; echo "Mở: đạt"
       - uses: actions/upload-artifact@v7
+        if: always()
         with:
           name: truepos-${{ matrix.he }}
           path: apps/desktop/ra/*
@@ -190,7 +270,7 @@ jobs:
         working-directory: apps/android
         run: |
           bash ci/dong-goi.sh >"$RUNNER_TEMP/goi.log" 2>&1 && KQ=0 || KQ=$?
-          grep -E '^(e: |DỪNG|XONG|Không có|FAILURE|BUILD|Execution failed|Could not|> |[0-9a-f]{64} )|tests completed| FAILED$' "$RUNNER_TEMP/goi.log" | sed "s#$GITHUB_WORKSPACE/##g" | cut -c1-260 | head -60 || true
+          grep -E '^(e: |DỪNG|XONG|Không có|FAILURE|BUILD|Execution failed|Could not|> |[0-9a-f]{64} )|tests completed| FAILED$|^ +(java|kotlin|org|androidx)[.a-zA-Z]*(Error|Exception)' "$RUNNER_TEMP/goi.log" | sed -E '/^> Task /{/FAILED$/!d;}' | sed "s#$GITHUB_WORKSPACE/##g" | cut -c1-260 | head -60 || true
           exit $KQ
       - name: Mở máy ảo
         if: matrix.may != 'goi'
