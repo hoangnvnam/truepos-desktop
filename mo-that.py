@@ -23,6 +23,15 @@ hong = []
 LENH = {**{f"f{n}": str(n) for n in range(2, 10)}, "f12": "enter", "thoat": "q"} if MAC else {}
 
 
+def nghi_dung(giay):
+    """macOS kéo dài mỗi lần sleep ngắn thêm chục mili giây, máy quét giả thành người gõ tay. Nghỉ ngắn thì đứng đếm giờ."""
+    if giay > 0.02:
+        return time.sleep(giay)
+    het = time.perf_counter() + giay
+    while time.perf_counter() < het:
+        pass
+
+
 def bam(p):
     if not MAC:
         return pg.press(p)
@@ -32,7 +41,7 @@ def bam(p):
         su_kien = Quartz.CGEventCreateKeyboardEvent(None, pg.platformModule.keyboardMapping[LENH.get(p, p)], xuong)
         Quartz.CGEventSetFlags(su_kien, Quartz.kCGEventFlagMaskCommand if p in LENH else 0)
         Quartz.CGEventPost(Quartz.kCGHIDEventTap, su_kien)
-        time.sleep(0.003)
+        nghi_dung(0.003)
 
 
 def do_nhip():
@@ -131,7 +140,7 @@ def quay(ten, cong, co, nen):
     def phim(*cac, nghi=0.8):
         for p in cac:
             bam(p)
-            time.sleep(nghi)
+            nghi_dung(nghi)
 
     def go(chu):
         phim(*chu, nghi=0.12)  # chậm hơn máy quét
