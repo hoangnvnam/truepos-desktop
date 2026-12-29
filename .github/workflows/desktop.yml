@@ -106,7 +106,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(inputs.viec == 'goi-mac' && '[{"may":"macos-26","he":"macos"}]' || '[{"may":"windows-2025","he":"windows"},{"may":"macos-26","he":"macos"}]') }}
+        include: ${{ fromJSON(inputs.viec == 'goi-mac' && '[{"may":"macos-26","he":"macos"},{"may":"macos-15","he":"macos"},{"may":"macos-15-intel","he":"macos"}]' || '[{"may":"windows-2025","he":"windows"},{"may":"macos-26","he":"macos"}]') }}
     runs-on: ${{ matrix.may }}
     timeout-minutes: 120
     defaults:
@@ -175,7 +175,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: truepos-${{ matrix.he }}
+          name: truepos-${{ matrix.he }}${{ inputs.viec == 'goi-mac' && format('-{0}', matrix.may) || '' }}
           path: apps/desktop/ra/*
           if-no-files-found: error
           retention-days: 1
