@@ -41,7 +41,9 @@ def quay(ten, cong, co, nen):
             return sum(int(d["id"]) >= 1285 for d in json.load(tra)["items"])
 
     rong, cao = pg.size()
-    shop = subprocess.Popen([sys.executable, os.path.join(NGUON, "scripts", "cua-hang-gia.py"), str(cong)], env={**os.environ, "PYTHONUTF8": "1"}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    # getfqdn làm macOS hỏi quyền "mạng nội bộ", hộp hỏi che màn
+    chay = "import runpy, socket, sys; socket.getfqdn = lambda *_: 'localhost'; sys.argv = sys.argv[1:]; runpy.run_path(sys.argv[0], run_name='__main__')"
+    shop = subprocess.Popen([sys.executable, "-c", chay, os.path.join(NGUON, "scripts", "cua-hang-gia.py"), str(cong)], env={**os.environ, "PYTHONUTF8": "1"}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     doi("cửa hàng giả không chạy", lambda: socket.socket().connect_ex(("127.0.0.1", cong)) == 0, 20)
     env = {**os.environ, "TRUEPOS_TEST_PORT": str(cong), "TRUEPOS_DATA": goc, "TRUEPOS_SIZE": f"{min(rong, 1366)}x{min(cao - 90, 728)}"}
     app = subprocess.Popen([APP], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -62,8 +64,15 @@ def quay(ten, cong, co, nen):
         time.sleep(0.8)
 
     def quet(ma):
-        pg.write(ma, interval=0.004)
-        pg.press("enter")
+        if MAC:  # pyautogui nghỉ 10 ms sau mỗi lần nhấn và nhả nên thành gõ tay; máy quét thật nhanh hơn
+            import Quartz
+            for phim_so in [*ma, "return"]:
+                for xuong in (True, False):
+                    Quartz.CGEventPost(Quartz.kCGHIDEventTap, Quartz.CGEventCreateKeyboardEvent(None, pg.platformModule.keyboardMapping[phim_so], xuong))
+                    time.sleep(0.003)
+        else:
+            pg.write(ma, interval=0.004)
+            pg.press("enter")
         time.sleep(1.2)
 
     time.sleep(12)
@@ -92,7 +101,12 @@ def quay(ten, cong, co, nen):
     chup("07-ban-xong")
     if so_don() != truoc + 1:
         hong.append(f"{ten}: bấm hai lần ra {so_don() - truoc} đơn")
-    phim("f2", "f3")
+    phim("f2")
+    if MAC:  # F3 trên Mac là phím của hệ điều hành
+        pg.click(473, 93)
+        time.sleep(0.5)
+    else:
+        phim("f3")
     go("ghe")
     time.sleep(1.5)
     chup("08-tim-hang")
