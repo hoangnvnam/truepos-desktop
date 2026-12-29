@@ -1,0 +1,98 @@
+# Thử và đóng gói TruePOS trên máy GitHub (miễn phí với kho công khai). CHỈ chạy khi bấm tay.
+# Mã nguồn ở kho riêng tư, mượn bằng khoá chỉ đọc cấp cho từng lượt, lấy xong là thu hồi.
+# Nhật ký ở đây công khai: đầu ra của trình dịch ghi vào tệp trên máy, chỉ in dòng lỗi và dòng tổng kết.
+name: Desktop
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Commit cần chạy
+        required: true
+      viec:
+        description: thu = chạy bài thử, dong-goi = ra bản cài
+        type: choice
+        options: [thu, dong-goi]
+        default: thu
+permissions: {}
+concurrency: desktop-${{ inputs.viec }}
+jobs:
+  thu:
+    if: inputs.viec == 'thu'
+    strategy:
+      fail-fast: false
+      matrix:
+        may: [windows-2025, macos-26, macos-15-intel]
+    runs-on: ${{ matrix.may }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: git config --global core.autocrlf false && git config --global core.longpaths true
+      - uses: actions/checkout@v7
+        with:
+          repository: hoangnvnam/trueadsai
+          ref: ${{ inputs.sha }}
+          ssh-key: ${{ secrets.SRC_KEY }}
+          persist-credentials: false
+          sparse-checkout: |
+            apps/desktop
+            specs/2026-12-29-pos-app-native/fixtures
+      - name: Rust
+        run: rustup toolchain install stable --profile minimal >/dev/null 2>&1 && rustup default stable >/dev/null 2>&1 && rustc -vV | grep -E 'host|release'
+      - name: Bài thử
+        working-directory: apps/desktop
+        run: |
+          cargo test --locked -p pos-core --no-fail-fast >"$RUNNER_TEMP/thu.log" 2>&1 && KQ=0 || KQ=$?
+          grep -E '^test result:|^error(\[|:)|^test .* FAILED$|panicked at' "$RUNNER_TEMP/thu.log" | cut -c1-240 | head -60 || true
+          exit $KQ
+  dong-goi:
+    if: inputs.viec == 'dong-goi'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {may: windows-2025, he: windows}
+          - {may: macos-26, he: macos}
+    runs-on: ${{ matrix.may }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: git config --global core.autocrlf false && git config --global core.longpaths true
+      - uses: actions/checkout@v7
+        with:
+          repository: hoangnvnam/trueadsai
+          ref: ${{ inputs.sha }}
+          ssh-key: ${{ secrets.SRC_KEY }}
+          persist-credentials: false
+          sparse-checkout: apps/desktop
+      - name: Công cụ
+        env:
+          HE: ${{ matrix.he }}
+        run: |
+          rustup toolchain install stable --profile minimal >/dev/null 2>&1 && rustup default stable >/dev/null 2>&1
+          if [ "$HE" = macos ]; then xcrun metal --version >/dev/null 2>&1 || xcodebuild -downloadComponent MetalToolchain >/dev/null; fi
+          cargo install cargo-packager --locked >"$RUNNER_TEMP/tool.log" 2>&1 || { tail -5 "$RUNNER_TEMP/tool.log"; exit 1; }
+      # Chưa ký bằng chứng chỉ ở đây: ký, notarize và .dmg làm trên máy phát hành.
+      - name: Đóng gói
+        working-directory: apps/desktop
+        env:
+          HE: ${{ matrix.he }}
+        run: |
+          mkdir -p ra
+          bash "packaging/$HE/dong-goi.sh" >"$RUNNER_TEMP/goi.log" 2>&1 || { grep -iE '^ *error|failed|thiếu' "$RUNNER_TEMP/goi.log" | cut -c1-240 | head -30; exit 1; }
+          if [ "$HE" = windows ]; then cp dist/*.exe ra/; ls ra; exit 0; fi
+          APP=$(find dist -maxdepth 1 -name '*.app' | head -1); [ -n "$APP" ] || { echo "không thấy .app"; exit 1; }
+          for f in "$APP"/Contents/MacOS/*; do
+            A=" $(lipo -archs "$f") "; echo "chip:$A"
+            for a in x86_64 arm64; do case "$A" in *" $a "*) ;; *) echo "thiếu chip $a"; exit 1 ;; esac; done
+          done
+          ditto -c -k --keepParent "$APP" ra/TruePOS-macOS.zip; ls ra
+      - uses: actions/upload-artifact@v7
+        with:
+          name: truepos-${{ matrix.he }}
+          path: apps/desktop/ra/*
+          if-no-files-found: error
+          retention-days: 1
