@@ -108,9 +108,9 @@ jobs:
       matrix:
         include:
           - {may: windows-2025, he: windows}
-          - {may: macos-15, he: macos}
+          - {may: macos-15-intel, he: macos}
     runs-on: ${{ matrix.may }}
-    timeout-minutes: 90
+    timeout-minutes: 120
     defaults:
       run:
         shell: bash
