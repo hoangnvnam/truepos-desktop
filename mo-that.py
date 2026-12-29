@@ -5,7 +5,7 @@
 
 Không có dữ liệu thật: cửa hàng giả nghe ở 127.0.0.1, bản dịch thử không gọi ra ngoài.
 """
-import json, os, socket, subprocess, sys, tempfile, time
+import json, os, socket, subprocess, sys, tempfile, time, urllib.request
 
 import pyautogui as pg
 
@@ -34,9 +34,12 @@ def quay(ten, cong, co, nen):
     ghi = lambda tep, noi: open(tep, "w").write(json.dumps(noi))
     ghi(os.path.join(goc, "cai-dat.json"), {"textSize": co, "moneySize": "asText", "goods": "grid", "appearance": nen, "email": "minhanh@moclanviet.example"})
     ghi(os.path.join(ban_hang, "chi-nhanh.json"), 1)
-    da_ban = os.path.join(ban_hang, "da-ban.json")
-    ghi(da_ban, 3)
-    so_don = lambda: json.load(open(da_ban))
+    ghi(os.path.join(ban_hang, "da-ban.json"), 3)  # đã qua phần hướng dẫn ba bước
+
+    def so_don():  # hỏi thẳng cửa hàng giả: đơn bán từ app có số từ 1285
+        with urllib.request.urlopen(f"http://127.0.0.1:{cong}/wp-json/pos-app/v1/orders", timeout=5) as tra:
+            return sum(int(d["id"]) >= 1285 for d in json.load(tra)["items"])
+
     rong, cao = pg.size()
     shop = subprocess.Popen([sys.executable, os.path.join(NGUON, "scripts", "cua-hang-gia.py"), str(cong)], env={**os.environ, "PYTHONUTF8": "1"}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     doi("cửa hàng giả không chạy", lambda: socket.socket().connect_ex(("127.0.0.1", cong)) == 0, 20)
@@ -83,10 +86,12 @@ def quay(ten, cong, co, nen):
     go("3000000")
     chup("06-khach-dua")
     truoc = so_don()
-    phim("f12")
+    phim("f12", "f12", nghi=0.1)  # bấm hai lần liền như người vội: vẫn chỉ một đơn
     doi(f"{ten}: bán xong mà số đơn không tăng đúng một", lambda: so_don() == truoc + 1, 10)
-    time.sleep(1)
+    time.sleep(2)
     chup("07-ban-xong")
+    if so_don() != truoc + 1:
+        hong.append(f"{ten}: bấm hai lần ra {so_don() - truoc} đơn")
     phim("f2", "f3")
     go("ghe")
     time.sleep(1.5)
@@ -97,9 +102,9 @@ def quay(ten, cong, co, nen):
         phim("escape", "escape")
         pg.hotkey("alt", "f4")
         doi(f"{ten}: bấm đóng cửa sổ mà app không tắt", lambda: app.poll() is not None, 8)
+    print(ten, "xong, số đơn", truoc, "->", so_don(), flush=True)
     for p in (app, shop):
         p.terminate()
-    print(ten, "xong, số đơn", truoc, "->", so_don(), flush=True)
 
 
 print("màn hình", pg.size(), flush=True)
