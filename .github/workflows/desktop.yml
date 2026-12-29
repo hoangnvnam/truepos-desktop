@@ -9,9 +9,9 @@ on:
         description: Commit cần chạy
         required: true
       viec:
-        description: thu = bài thử desktop, dong-goi = bản cài desktop, ios = dịch và chụp màn iPhone, iPad, android = bản cài và máy ảo Android
+        description: thu = bài thử desktop, dong-goi = bản cài desktop, ios = dịch và chụp màn iPhone, iPad, ios18 = chụp màn iPhone SE chạy iOS 18, android = bản cài và máy ảo Android
         type: choice
-        options: [thu, dong-goi, ios, android]
+        options: [thu, dong-goi, ios, ios18, android]
         default: thu
 permissions: {}
 concurrency: desktop-${{ inputs.viec }}
@@ -98,12 +98,12 @@ jobs:
           if-no-files-found: error
           retention-days: 1
   ios:
-    if: inputs.viec == 'ios'
+    if: startsWith(inputs.viec, 'ios')
     strategy:
       fail-fast: false
       matrix:
-        may: [phat-hanh, iphone-nho, ipad]
-    runs-on: macos-26
+        may: ${{ fromJSON(inputs.viec == 'ios18' && '["iphone-ios18"]' || '["phat-hanh", "iphone-nho", "ipad"]') }}
+    runs-on: ${{ inputs.viec == 'ios18' && 'macos-15' || 'macos-26' }}
     timeout-minutes: 75
     env:
       MAY: ${{ matrix.may }}
@@ -120,6 +120,7 @@ jobs:
       - name: Sinh project
         working-directory: apps/ios
         run: |
+          if [ "$MAY" = iphone-ios18 ]; then sudo xcode-select -s /Applications/Xcode_26.3.app; fi
           xcodebuild -version
           { command -v xcodegen || brew install xcodegen; } >/dev/null 2>&1
           xcodegen generate >/dev/null
@@ -137,9 +138,14 @@ jobs:
         if: matrix.may != 'phat-hanh'
         working-directory: apps/ios
         run: |
-          case "$MAY" in iphone-nho) LOAI='iPhone SE (3rd generation)' ;; ipad) LOAI='iPad (A16)' ;; esac
+          BAN=()
+          case "$MAY" in
+            iphone-nho) LOAI='iPhone SE (3rd generation)' ;;
+            iphone-ios18) LOAI='iPhone SE (3rd generation)'; BAN=(com.apple.CoreSimulator.SimRuntime.iOS-18-6) ;;
+            ipad) LOAI='iPad (A16)' ;;
+          esac
           defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
-          ID=$(xcrun simctl create thu "$LOAI")
+          ID=$(xcrun simctl create thu "$LOAI" ${BAN[@]+"${BAN[@]}"})
           KQ=0
           xcodebuild test -project TruePOS.xcodeproj -scheme TruePOS -destination "id=$ID" -resultBundlePath "$RUNNER_TEMP/kq.xcresult" CODE_SIGNING_ALLOWED=NO >"$RUNNER_TEMP/man.log" 2>&1 || KQ=$?
           grep -E 'error: |^Test [Cc]ase .*(passed|failed)|TEST (SUCCEEDED|FAILED)|TEST BUILD FAILED' "$RUNNER_TEMP/man.log" | sed "s#$GITHUB_WORKSPACE/##" | sort -u | cut -c1-260 | head -80 || true
