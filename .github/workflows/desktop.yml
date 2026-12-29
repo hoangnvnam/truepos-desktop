@@ -18,7 +18,7 @@ on:
         description: Tên bí mật giữ khoá đọc của riêng lượt này
         required: true
 permissions: {}
-concurrency: desktop-${{ inputs.viec }}
+concurrency: desktop-${{ inputs.viec }}-${{ inputs.sha }}
 jobs:
   thu:
     if: inputs.viec == 'thu'
