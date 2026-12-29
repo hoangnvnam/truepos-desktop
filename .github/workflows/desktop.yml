@@ -194,7 +194,10 @@ jobs:
           PATH=$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH
           yes | sdkmanager --licenses >/dev/null 2>&1 || true
           sdkmanager --install emulator platform-tools "$ANH" >"$RUNNER_TEMP/sdk.log" 2>&1 || { tail -5 "$RUNNER_TEMP/sdk.log"; exit 1; }
-          echo no | avdmanager create avd -n thu -k "$ANH" -d pixel_5 >/dev/null 2>&1
+          # công cụ mới có thể cất máy ảo theo XDG_CONFIG_HOME, trình mở máy lại tìm ở $HOME/.android
+          export ANDROID_AVD_HOME=$HOME/.android/avd; mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -n thu -k "$ANH" -d pixel_5 >"$RUNNER_TEMP/avd.log" 2>&1 || { tail -5 "$RUNNER_TEMP/avd.log"; exit 1; }
+          emulator -list-avds | grep -qx thu || { echo "không thấy máy ảo vừa tạo"; exit 1; }
           nohup emulator -avd thu -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 >"$RUNNER_TEMP/may-ao.log" 2>&1 &
           timeout 420 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { tail -15 "$RUNNER_TEMP/may-ao.log" | cut -c1-240; exit 1; }
           adb devices
