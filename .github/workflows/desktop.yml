@@ -184,11 +184,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        may: ${{ fromJSON(inputs.viec == 'ios18' && '["iphone-ios18"]' || '["phat-hanh", "iphone-nho", "ipad"]') }}
+        # mỗi máy chia ba phần chạy song song: một máy làm hết thì quá giờ
+        may: ${{ fromJSON(inputs.viec == 'ios18' && '["iphone-ios18"]' || '["iphone-nho", "iphone-17", "ipad"]') }}
+        phan: [0, 1, 2]
+        include: ${{ fromJSON(inputs.viec == 'ios18' && '[]' || '[{"may":"phat-hanh","phan":0}]') }}
     runs-on: ${{ inputs.viec == 'ios18' && 'macos-15' || 'macos-26' }}
     timeout-minutes: 75
     env:
       MAY: ${{ matrix.may }}
+      PHAN: ${{ matrix.phan }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -224,12 +228,15 @@ jobs:
           case "$MAY" in
             iphone-nho) LOAI='iPhone SE (3rd generation)' ;;
             iphone-ios18) LOAI='iPhone SE (3rd generation)'; BAN=(com.apple.CoreSimulator.SimRuntime.iOS-18-6) ;;
+            iphone-17) LOAI='iPhone 17' ;;
             ipad) LOAI='iPad (A16)' ;;
           esac
           defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
           ID=$(xcrun simctl create thu "$LOAI" ${BAN[@]+"${BAN[@]}"})
-          KQ=0
-          xcodebuild test -project TruePOS.xcodeproj -scheme TruePOS -destination "id=$ID" -resultBundlePath "$RUNNER_TEMP/kq.xcresult" CODE_SIGNING_ALLOWED=NO >"$RUNNER_TEMP/man.log" 2>&1 || KQ=$?
+          KQ=0; CHON=()
+          while read -r bai; do CHON+=("-only-testing:TruePOSUITests/ScreensTests/$bai"); done < <(grep -hoE 'func test[A-Za-z0-9]+' TruePOSUITests/*.swift | sed 's/func //' | sort | awk -v p="$PHAN" 'NR % 3 == p')
+          echo "${#CHON[@]} bài"
+          xcodebuild test -project TruePOS.xcodeproj -scheme TruePOS "${CHON[@]}" -destination "id=$ID" -resultBundlePath "$RUNNER_TEMP/kq.xcresult" CODE_SIGNING_ALLOWED=NO >"$RUNNER_TEMP/man.log" 2>&1 || KQ=$?
           grep -E 'error: |^Test [Cc]ase .*(passed|failed)|TEST (SUCCEEDED|FAILED)|TEST BUILD FAILED' "$RUNNER_TEMP/man.log" | sed "s#$GITHUB_WORKSPACE/##" | sort -u | cut -c1-260 | head -80 || true
           mkdir -p ra && xcrun xcresulttool export attachments --path "$RUNNER_TEMP/kq.xcresult" --output-path ra >/dev/null 2>&1 || true
           sips -Z 1000 ra/*.png >/dev/null 2>&1 || true
@@ -238,7 +245,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always() && matrix.may != 'phat-hanh'
         with:
-          name: man-${{ matrix.may }}
+          name: man-${{ matrix.may }}-${{ matrix.phan }}
           path: apps/ios/ra/*
           if-no-files-found: ignore
           retention-days: 1
