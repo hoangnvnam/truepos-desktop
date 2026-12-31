@@ -2,7 +2,7 @@
 # Mã nguồn ở kho riêng tư, mượn bằng khoá chỉ đọc cấp cho từng lượt, lấy xong là thu hồi.
 # Nhật ký ở đây công khai: đầu ra của trình dịch ghi vào tệp trên máy, chỉ in dòng lỗi và dòng tổng kết.
 name: Desktop
-run-name: ${{ inputs.viec }} ${{ inputs.khoa }}
+run-name: ${{ inputs.viec }} ${{ inputs.sha }} ${{ inputs.khoa }}
 on:
   workflow_dispatch:
     inputs:
