@@ -272,6 +272,7 @@ jobs:
             apps/android
             specs/2026-12-29-pos-app-native/fixtures
             specs/2026-12-29-pos-app-native/ban-ve/hang
+            wp-content/plugins/dashboardd/modules/system/controllers
       - run: echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
       - name: Bài thử và bản cài
         if: matrix.may == 'goi'
