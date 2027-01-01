@@ -106,7 +106,7 @@ def quay(ten, cong, co, nen):
     rong, cao = pg.size()
     # getfqdn làm macOS hỏi quyền "mạng nội bộ", hộp hỏi che màn
     chay = "import runpy, socket, sys; socket.getfqdn = lambda *_: 'localhost'; sys.argv = sys.argv[1:]; runpy.run_path(sys.argv[0], run_name='__main__')"
-    shop = subprocess.Popen([sys.executable, "-c", chay, os.path.join(NGUON, "scripts", "cua-hang-gia.py"), str(cong)], env={**os.environ, "PYTHONUTF8": "1"}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    shop = subprocess.Popen([sys.executable, "-c", chay, os.path.join(NGUON, "scripts", "cua-hang-gia.py"), str(cong)], env={**os.environ, "PYTHONUTF8": "1", "PYTHONPATH": os.path.join(NGUON, "scripts")}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     doi("cửa hàng giả không chạy", lambda: socket.socket().connect_ex(("127.0.0.1", cong)) == 0, 20)
     env = {**os.environ, "TRUEPOS_TEST_PORT": str(cong), "TRUEPOS_DATA": goc, "TRUEPOS_SIZE": f"{min(rong, 1366)}x{min(cao - 90, 728)}"}
     app = subprocess.Popen([APP], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
