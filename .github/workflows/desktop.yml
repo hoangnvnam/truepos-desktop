@@ -17,6 +17,9 @@ on:
       khoa:
         description: Tên bí mật giữ khoá đọc của riêng lượt này
         required: true
+      bai:
+        description: Chỉ cho ios, chạy vài bài thôi, cách nhau bằng dấu |. Bỏ trống là đủ bài
+        default: ''
 permissions: {}
 concurrency: desktop-${{ inputs.viec }}-${{ inputs.sha }}
 jobs:
@@ -186,12 +189,13 @@ jobs:
       matrix:
         # mỗi máy chia ba phần chạy song song: một máy làm hết thì quá giờ
         may: ${{ fromJSON(inputs.viec == 'ios18' && '["iphone-ios18"]' || inputs.viec == 'ios-dich' && '["phat-hanh"]' || '["iphone-nho", "iphone-17", "ipad"]') }}
-        phan: ${{ fromJSON(inputs.viec == 'ios-dich' && '[0]' || '[0, 1, 2]') }}
+        phan: ${{ fromJSON((inputs.viec == 'ios-dich' || inputs.bai != '') && '[0]' || '[0, 1, 2]') }}
     runs-on: ${{ inputs.viec == 'ios18' && 'macos-15' || 'macos-26' }}
     timeout-minutes: 120
     env:
       MAY: ${{ matrix.may }}
       PHAN: ${{ matrix.phan }}
+      BAI: ${{ inputs.bai }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -235,7 +239,7 @@ jobs:
           defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
           ID=$(xcrun simctl create thu "$LOAI" ${BAN[@]+"${BAN[@]}"})
           KQ=0; CHON=()
-          while read -r bai; do CHON+=("-only-testing:TruePOSUITests/ScreensTests/$bai"); done < <(grep -hoE 'func test[A-Za-z0-9]+' TruePOSUITests/*.swift | sed 's/func //' | sort | awk -v p="$PHAN" 'NR % 3 == p')
+          while read -r bai; do CHON+=("-only-testing:TruePOSUITests/ScreensTests/$bai"); done < <(grep -hoE 'func test[A-Za-z0-9]+' TruePOSUITests/*.swift | sed 's/func //' | sort | if [ -n "$BAI" ]; then grep -E "^($BAI)$"; else awk -v p="$PHAN" 'NR % 3 == p'; fi)
           echo "${#CHON[@]} bài"
           xcodebuild test -project TruePOS.xcodeproj -scheme TruePOS "${CHON[@]}" -destination "id=$ID" -resultBundlePath "$RUNNER_TEMP/kq.xcresult" CODE_SIGNING_ALLOWED=NO >"$RUNNER_TEMP/man.log" 2>&1 || KQ=$?
           grep -E 'error: |^Test [Cc]ase .*(passed|failed)|TEST (SUCCEEDED|FAILED)|TEST BUILD FAILED' "$RUNNER_TEMP/man.log" | sed "s#$GITHUB_WORKSPACE/##" | sort -u | cut -c1-260 | head -80 || true
