@@ -186,8 +186,9 @@ jobs:
     if: startsWith(inputs.viec, 'ios')
     strategy:
       fail-fast: false
+      max-parallel: 3 # GitHub bỏ hẳn phần nào xếp hàng quá 25-40 phút (lượt 53156271949, 53163411960 mất 9 phần)
       matrix:
-        # mỗi máy chia ba phần chạy song song: một máy làm hết thì quá giờ
+        # mỗi máy chia ba phần: một máy làm hết thì quá giờ
         may: ${{ fromJSON(inputs.viec == 'ios18' && '["iphone-ios18"]' || inputs.viec == 'ios-dich' && '["phat-hanh"]' || '["iphone-nho", "iphone-17", "ipad"]') }}
         phan: ${{ fromJSON((inputs.viec == 'ios-dich' || inputs.bai != '') && '[0]' || '[0, 1, 2]') }}
     runs-on: ${{ inputs.viec == 'ios18' && 'macos-15' || 'macos-26' }}
