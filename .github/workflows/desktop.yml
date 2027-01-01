@@ -10,9 +10,9 @@ on:
         description: Commit cần chạy
         required: true
       viec:
-        description: thu = bài thử desktop, mo = mở app desktop thật rồi bán một đơn (mo-arm chỉ Mac chip Apple), dong-goi = bản cài desktop (goi-mac chỉ Mac), ios = dịch và chụp màn iPhone, iPad, ios18 = chụp màn iPhone SE chạy iOS 18, android = bản cài và máy ảo Android
+        description: thu = bài thử desktop, mo = mở app desktop thật rồi bán một đơn (mo-arm chỉ Mac chip Apple), dong-goi = bản cài desktop (goi-mac chỉ Mac), ios = dịch và chụp màn iPhone, iPad (ios-ipad chỉ iPad), ios18 = chụp màn iPhone SE chạy iOS 18, android = bản cài và máy ảo Android
         type: choice
-        options: [thu, mo, mo-arm, dong-goi, goi-mac, ios, ios-dich, ios18, android]
+        options: [thu, mo, mo-arm, dong-goi, goi-mac, ios, ios-ipad, ios-dich, ios18, android]
         default: thu
       khoa:
         description: Tên bí mật giữ khoá đọc của riêng lượt này
@@ -189,7 +189,7 @@ jobs:
       max-parallel: 3 # GitHub bỏ hẳn phần nào xếp hàng quá 25-40 phút (lượt 53156271949, 53163411960 mất 9 phần)
       matrix:
         # mỗi máy chia ba phần: một máy làm hết thì quá giờ
-        may: ${{ fromJSON(inputs.viec == 'ios18' && '["iphone-ios18"]' || inputs.viec == 'ios-dich' && '["phat-hanh"]' || '["iphone-nho", "iphone-17", "ipad"]') }}
+        may: ${{ fromJSON(inputs.viec == 'ios18' && '["iphone-ios18"]' || inputs.viec == 'ios-dich' && '["phat-hanh"]' || inputs.viec == 'ios-ipad' && '["ipad"]' || '["iphone-nho", "iphone-17", "ipad"]') }}
         phan: ${{ fromJSON((inputs.viec == 'ios-dich' || inputs.bai != '') && '[0]' || '[0, 1, 2]') }}
     runs-on: ${{ inputs.viec == 'ios18' && 'macos-15' || 'macos-26' }}
     timeout-minutes: 120
