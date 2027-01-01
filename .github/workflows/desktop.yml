@@ -49,7 +49,7 @@ jobs:
         working-directory: apps/desktop
         run: |
           cargo test --locked -p pos-core --no-fail-fast >"$RUNNER_TEMP/thu.log" 2>&1 && KQ=0 || KQ=$?
-          grep -E '^test result:|^error(\[|:)|^test .* FAILED$|panicked at' "$RUNNER_TEMP/thu.log" | cut -c1-240 | head -60 || true
+          awk '/^test result:|^error(\[|:)|^test .* FAILED$|panicked at/ || sau {print} {sau = /panicked at/}' "$RUNNER_TEMP/thu.log" | cut -c1-240 | head -60 || true
           exit $KQ
   mo:
     if: startsWith(inputs.viec, 'mo')
