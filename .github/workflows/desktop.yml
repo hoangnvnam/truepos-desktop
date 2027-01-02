@@ -240,6 +240,9 @@ jobs:
           esac
           defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
           ID=$(xcrun simctl create thu "$LOAI" ${BAN[@]+"${BAN[@]}"})
+          # Dịch vụ tin đẩy của máy ảo không lấy được chứng chỉ nên thử lại không nghỉ: máy đứng từng đoạn, app không mở được, cú bấm bị huỷ
+          xcrun simctl bootstatus "$ID" -b >/dev/null
+          for viec in disable bootout; do xcrun simctl spawn "$ID" launchctl $viec user/foreground/com.apple.apsd || echo "không tắt được tin đẩy ($viec)"; done
           KQ=0; CHON=()
           while read -r bai; do CHON+=("-only-testing:TruePOSUITests/ScreensTests/$bai"); done < <(grep -hoE 'func test[A-Za-z0-9]+' TruePOSUITests/*.swift | sed 's/func //' | sort | if [ -n "$BAI" ]; then grep -E "^($BAI)$"; else awk -v p="$PHAN" 'NR % 3 == p'; fi)
           echo "${#CHON[@]} bài"
