@@ -218,13 +218,41 @@ jobs:
       - name: Bài thử PosKit và dịch bản phát hành
         if: matrix.may == 'phat-hanh'
         working-directory: apps/ios
+        env:
+          GOI_PEM: |
+            -----BEGIN CERTIFICATE-----
+            MIID9DCCAlygAwIBAgIUQpMj1PEyUJKUkXQiRvP8LQNej2owDQYJKoZIhvcNAQEL
+            BQAwGjEYMBYGA1UEAwwPVHJ1ZVBPUyBnb2kgaU9TMB4XDTI3MDEwMjA1MTMxM1oX
+            DTM2MTIzMDA1MTMxM1owGjEYMBYGA1UEAwwPVHJ1ZVBPUyBnb2kgaU9TMIIBojAN
+            BgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEA5ejkfBqfvz4hBRdc/cpiPvLccOUA
+            tS0IPAMOPfu3rfuMh9qtIOWeWF8nNyn5Qrfampsi+87VKVEiphimz3Tjrg47dl4W
+            WLykGDWXJFleUvRGW/rTN4yjSKPelmkgj56j32Oh8tnGMgCWvz/+EC412WR/6dc0
+            LSvIelEv0SBWo5B1IXfbXT4TgVv38IJSgtWWsFDrMlO13Xb7VWgkSWZI+JKkSFDe
+            GLrqIU3XoI3rkJsxvGJIUNtUg0x+vj+V7XIo4jHvtY7GU3clQKBvQJUIY2Huw6Ec
+            R/lO13cgs1KbV8JNOgdPjUZMfepT69f+Q6OclKyY0RJNNaT0UJBegM5+U9V4yO+n
+            +QYH5WwxUTZeBNmQvWWKqNCJm0D0WPkEbUS39hh/G3lwWWGbPkaAwgpfENLfuhGM
+            /SCnuRmdBV5Islr/V+wNJuLSK2wtR28C4TsZdCxZo7umkX4eIGf50INkLh4mb9lm
+            4ph1DfWK3pyKpJe2oi4t5lH0PkRQfJLbbkiLAgMBAAGjMjAwMB0GA1UdDgQWBBQf
+            UuhoTHi5CVvXfbLyL2kgYj2jvjAPBgNVHRMBAf8EBTADAQH/MA0GCSqGSIb3DQEB
+            CwUAA4IBgQAtzFZDmUueo5nNQKfsBO2NTKuDRr4IRZxO/7kzQYtQzAnpnB/+RvBm
+            l9HPO1apIu8GeMHUrjRWtjfp2lqU0VBq4FoXjW4dopkEowivDcB+AHIDWsJCRZbf
+            B8V69W2dsoMydWJ3JJKUeqrGVaKiGVyebkOju973g/km9kJSBN8i0qmCGVdEHLj1
+            JqBs0xtvJDNOTNVZ4cmAk2MBEqDWxdj+IOqYqgushJXf/Cr3tM8rT+6TPh+df34W
+            FHEtZEl6hRUkcr4B1r4cn3taj67HrpsOnqJhugp0NHrKR+a3DuERTWToQPO+tts/
+            7u66ajuKwlOuD5r9CP2/vRbBjwexk2hLKYAmq8FC4ZLNsLBnZsDmaWi7+dwaVZH7
+            xolpqPSNUeDo1zDNt79f2HjmlZQ3oXCo0eCevbK5v8ZXQcN0wOsqhe//Pvh3Kq73
+            Ey4zTEHQZqxcgIDdFsoZ6yYkfLP9l1EITzs+bpqz6Zb8b7Wl43NTTdnA7mo2FvrN
+            5AU4p2Lf5ic=
+            -----END CERTIFICATE-----
         run: |
           KQ=0
+          echo "$GOI_PEM" >"$RUNNER_TEMP/goi-ios.pem"
           swift test --package-path PosKit >"$RUNNER_TEMP/poskit.log" 2>&1 || KQ=1
           grep -E 'Test run with|recorded an issue|error:' "$RUNNER_TEMP/poskit.log" | grep -vF '|- error:' | cut -c1-240 | awk '!da_in[$0]++' | head -60 || true
           # số bản = 100 + số lượt: luôn tăng, lớn hơn mọi bản Xcode Cloud đã đưa lên TestFlight
           xcodebuild archive -project TruePOS.xcodeproj -scheme TruePOS -configuration Release -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/TruePOS.xcarchive" CURRENT_PROJECT_VERSION=$((100 + GITHUB_RUN_NUMBER)) CODE_SIGNING_ALLOWED=NO >"$RUNNER_TEMP/goi.log" 2>&1 || KQ=1
-          mkdir -p ra && tar -czf ra/TruePOS-ios-chua-ky.tgz -C "$RUNNER_TEMP/TruePOS.xcarchive/Products/Applications" TruePOS.app || KQ=1
+          # Kho này ai cũng tải được tệp: khoá gói bằng goi-ios.pem, chỉ máy phát hành có khoá mở
+          mkdir -p ra && tar -czf "$RUNNER_TEMP/goi.tgz" -C "$RUNNER_TEMP" TruePOS.xcarchive && openssl cms -encrypt -binary -stream -aes-256-cbc -outform DER -in "$RUNNER_TEMP/goi.tgz" -out ra/TruePOS.xcarchive.tgz.cms "$RUNNER_TEMP/goi-ios.pem" || KQ=1
           grep -E '(error|warning): |ARCHIVE (SUCCEEDED|FAILED)' "$RUNNER_TEMP/goi.log" | sed "s#$GITHUB_WORKSPACE/##" | sort -u | cut -c1-240 | head -40 || true
           exit $KQ
       - name: Mở từng màn và chụp
