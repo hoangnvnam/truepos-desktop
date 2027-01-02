@@ -216,7 +216,7 @@ jobs:
           { command -v xcodegen || brew install xcodegen; } >/dev/null 2>&1
           xcodegen generate >/dev/null
       - name: Bài thử PosKit và dịch bản phát hành
-        if: matrix.may == 'phat-hanh'
+        if: matrix.may == 'phat-hanh' || matrix.may == 'may-that'
         working-directory: apps/ios
         env:
           GOI_PEM: |
@@ -247,6 +247,13 @@ jobs:
         run: |
           KQ=0
           echo "$GOI_PEM" >"$RUNNER_TEMP/goi-ios.pem"
+          # Bài thử màn cho iPhone cắm vào máy phát hành: chỉ dịch, máy đó ký và chạy
+          if [ "$MAY" = may-that ]; then
+            xcodebuild build-for-testing -project TruePOS.xcodeproj -scheme TruePOS -configuration Debug -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGNING_ALLOWED=NO >"$RUNNER_TEMP/goi.log" 2>&1 || KQ=1
+            mkdir -p ra && tar -czf "$RUNNER_TEMP/goi.tgz" -C "$RUNNER_TEMP/dd/Build" Products && openssl cms -encrypt -binary -stream -aes-256-cbc -outform DER -in "$RUNNER_TEMP/goi.tgz" -out ra/may-that.tgz.cms "$RUNNER_TEMP/goi-ios.pem" || KQ=1
+            grep -E 'error: |TEST BUILD (SUCCEEDED|FAILED)' "$RUNNER_TEMP/goi.log" | sed "s#$GITHUB_WORKSPACE/##" | sort -u | cut -c1-240 | head -40 || true
+            exit $KQ
+          fi
           swift test --package-path PosKit >"$RUNNER_TEMP/poskit.log" 2>&1 || KQ=1
           grep -E 'Test run with|recorded an issue|error:' "$RUNNER_TEMP/poskit.log" | grep -vF '|- error:' | cut -c1-240 | awk '!da_in[$0]++' | head -60 || true
           # số bản = 100 + số lượt: luôn tăng, lớn hơn mọi bản Xcode Cloud đã đưa lên TestFlight
@@ -256,7 +263,7 @@ jobs:
           grep -E '(error|warning): |ARCHIVE (SUCCEEDED|FAILED)' "$RUNNER_TEMP/goi.log" | sed "s#$GITHUB_WORKSPACE/##" | sort -u | cut -c1-240 | head -40 || true
           exit $KQ
       - name: Mở từng màn và chụp
-        if: matrix.may != 'phat-hanh'
+        if: matrix.may != 'phat-hanh' && matrix.may != 'may-that'
         working-directory: apps/ios
         run: |
           BAN=()
